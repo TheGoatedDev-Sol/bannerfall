@@ -2183,7 +2183,7 @@ button.it:hover {
   }
 }
 
-body.front:not(:has(.mk)) @media (max-width: 1400px) {
+@media (max-width: 1400px) {
   .mk.foot {
     left: 392px;
     right: 24px;
