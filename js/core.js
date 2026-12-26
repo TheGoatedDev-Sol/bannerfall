@@ -237,6 +237,8 @@ export function stats(c) {
     for (const k in o) m[k] = (m[k] || 0) + o[k];
   };
   if (sp) add(sp.mods);
+  m.hp += C.hp || 0;
+  m.dmg += C.dmg || 0;
   const p = R.passive;
   add({
     hp: p.hp || 0,

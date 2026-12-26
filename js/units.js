@@ -1,7 +1,7 @@
 // Everyone in the world who is not the player: spawning, wandering, hunting, fleeing and coming home.
 import * as THREE from 'three';
 import { G, mobHp, mobHit, hitBase, stats, newChar } from './core.js';
-import { MOBS, NPCS, ZI, RIVAL_NAMES, CLASSES, RACES, PLACES } from './data.js';
+import { MOBS, NPCS, ZI, RIVAL_NAMES, CLASSES, RACES, PLACES, QUESTS } from './data.js';
 import { HOLD_MOVES } from './holds.js';
 import {
   toWorld,
@@ -96,7 +96,32 @@ export function removeUnit(u) {
   if (G.target === u) G.target = null;
 }
 
+// Ground that lower-level quests send people to, with the lowest level sent there: [x, z, radius, level]
+const tooTough = (m, lv) => !m.passive && !m.boss && m.lv[0] > lv && (m.lv[0] + m.lv[1]) / 2 >= lv + 1.5;
+function questGround() {
+  const low = {},
+    out = { field: [] };
+  for (const q of QUESTS) {
+    const k = (q.goal.kill || q.goal.drop || q.goal.use)?.[0];
+    if (k) low[k] = Math.min(low[k] ?? 99, q.lv);
+  }
+  for (const z in PLACES) {
+    out[z] = [];
+    for (const k in PLACES[z].objs)
+      if (low[k]) for (const p of PLACES[z].objs[k]) out[z].push([...toWorld(z, p), 22, low[k]]);
+  }
+  for (const k in MOBS) {
+    const m = MOBS[k];
+    if (low[k] && !m.boss && !m.named && !m.posts && PLACES[m.z])
+      for (const a of m.at) out[m.z].push([...toWorld(m.z, a), a[2] + 5, low[k]]);
+  }
+  return out;
+}
+// Would somebody of this level, standing here, be noticed by something well above them?
+export const dangerAt = (x, z, lv, reach = 22) =>
+  G.units.some(u => u.kind === 'mob' && tooTough(u.m, lv) && dist2(u.home.x, u.home.z, x, z) < reach);
 export function populate() {
+  const ground = questGround();
   const r = RNG(1717);
   const dens = Object.values(MOBS)
     .filter(m => m.named)
@@ -122,9 +147,9 @@ export function populate() {
       for (let i = 0; i < n; i++) {
         let x = c[0],
           z = c[1];
-        for (let t = 0; t < 90; t++) {
+        for (let t = 0; t < 160; t++) {
           const a = r() * TAU,
-            d = Math.sqrt(r()) * R;
+            d = Math.sqrt(r()) * R * (1 + clamp((t - 30) / 90)); // look further out when the ground is taken
           x = c[0] + Math.cos(a) * d;
           z = c[1] + Math.sin(a) * d;
           const y = height(x, z),
@@ -140,7 +165,8 @@ export function populate() {
             (!m.named && !m.passive && !m.boss && dens.some(d => dist2(x, z, d[0], d[1]) < 24)) ||
             (!m.boss && collide({ x, y, z }, m.tough ? 2 : 1)) ||
             (m.z !== 'field' && zoneAt(x, z) !== ZI[m.z]) ||
-            (!m.boss && roadDist(x, z) < 5 && t < 30)
+            (!m.boss && roadDist(x, z) < 5 && t < 30) ||
+            (t < 130 && !m.named && ground[m.z].some(g => tooTough(m, g[3]) && dist2(x, z, g[0], g[1]) < g[2]))
           )
             continue;
           break;
@@ -238,7 +264,7 @@ export function populate() {
 }
 export function spawnMob(k, x, z, r = Math.random) {
   const m = MOBS[k],
-    lv = m.lv[0] + Math.floor(r() * (m.lv[1] - m.lv[0] + 1));
+    lv = m.lv[0] + Math.floor(r() ** 1.5 * (m.lv[1] - m.lv[0] + 1)); // the lower levels are the common ones
   const u = unit({
     kind: 'mob',
     mob: k,

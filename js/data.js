@@ -577,6 +577,8 @@ export const CLASSES = {
     n: 'Emberweaver',
     role: 'Ranged spellcaster',
     mat: 'cloth',
+    hp: 0.18, // cloth is thin, so the body under it is a little hardier
+    dmg: 0.1,
     res: 'Mana',
     resCol: '#3b78d8',
     stat: 'intellect',
@@ -715,6 +717,7 @@ export const CLASSES = {
     n: 'Duskblade',
     role: 'Stealthy melee',
     mat: 'leather',
+    hp: 0.12, // fights at arm's length without mail or plate
     res: 'Vigour',
     resCol: '#d8c23a',
     stat: 'agility',

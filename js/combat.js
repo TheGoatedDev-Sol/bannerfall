@@ -121,6 +121,16 @@ export function knock(u, a, v) {
   } else if (!u.boss) u.kn = k;
 }
 // ---- hits ----------------------------------------------------------------------------------------------
+// Creatures get in each other's way: each blow is lighter the more of them are fighting you at once
+const CROWD = [1, 1, 0.86, 0.76, 0.7];
+const crowd = { t: -1, n: 0 };
+function crowding(m) {
+  if (Math.abs(G.time - crowd.t) > 0.4) {
+    crowd.t = G.time;
+    crowd.n = G.units.filter(u => u.kind === 'mob' && !u.dead && u.hate.has(m)).length;
+  }
+  return CROWD[Math.min(crowd.n, CROWD.length - 1)];
+}
 const lvlMod = (a, b) => 1 + clamp((a.lv - b.lv) * 0.04, -0.4, 0.2);
 export function damage(by, u, n, o = {}) {
   if (!u || u.dead || u.gone || (u.evade && u.kind === 'mob')) {
@@ -157,6 +167,7 @@ export function damage(by, u, n, o = {}) {
   if (u.T && (o.melee || o.school === 'phys' || o.school === 'arrow')) dr *= 1 - u.T.dr;
   else if (u.T) dr *= 1 - u.T.dr * 0.4;
   if (u === me) {
+    if (by?.kind === 'mob' && !by.boss) dr *= crowding(me);
     if (hasOath(G.P, 'last') && me.hp < me.maxHp * 0.35) dr *= 0.7;
     if (by && by.kind !== 'mob' && hasOath(G.P, 'none')) dr *= 0.92;
   }

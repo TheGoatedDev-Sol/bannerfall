@@ -106,6 +106,7 @@ export function fight(u, max = 90) {
   const t0 = G.time;
   let hp0 = u.hp,
     idle = 0;
+  S.began = Math.round((m.hp / m.maxHp) * 100); // health at the start of the fight, for the death record
 
   const melee = G.P.cls === 'warbrand' || G.P.cls === 'dawnwarden' || G.P.cls === 'duskblade';
   while (!u.dead && !u.gone && !m.dead && G.time - t0 < max) {
@@ -143,6 +144,15 @@ export function fight(u, max = 90) {
     m.auto = 1;
     if (G.target !== u) G.setTarget(u);
     if (m.hp < m.maxHp * 0.35) L.quick('potion');
+    // Losing: vanish if the class can, and come back rested
+    const gone = m.hp < m.maxHp * 0.3 && !u.boss && m.kit.find(a => a.t === 'stealth' && (a.lv || 1) <= G.P.lv);
+    if (gone && !m.cast && C.cdLeft(gone) <= 0 && !C.why(gone)) {
+      C.use(gone, 1);
+      clearKeys();
+      m.auto = 0;
+      tick(60);
+      return false;
+    }
     if (!m.cast && m.gcd <= 0) {
       const ks = [...m.kit].reverse().filter(a => (a.lv || 1) <= G.P.lv);
       for (const a of ks) {
@@ -190,9 +200,40 @@ function calm() {
   }
   hold();
 }
+// What a careful player does between fights: finish off what is attacking, then rest until mostly recovered
+function rest() {
+  const m = G.me;
+  calm();
+  const low = () => m.hp < m.maxHp * 0.85 || (G.P.cls !== 'warbrand' && m.res < 60);
+  if (low()) {
+    // Combat lingers for a few seconds after the last blow, so wait for it to pass instead of giving up
+    for (let i = 0; i < 90 && !m.dead && (m.hp < m.maxHp * 0.95 || low()); i++) {
+      if (G.units.some(u => u.hate?.has(m) && !u.dead && u.kind !== 'npc')) calm();
+      if (!m.combat) m.sit = 1;
+      tick(20);
+    }
+    m.sit = 0;
+  }
+}
+// Stand where the target can be reached in a straight line, as when walking up to it
+function lineUp(u) {
+  const m = G.me;
+  if (D(u) > 60 || U.clearWay(m.pos.x, m.pos.z, u.pos.x, u.pos.z, 0.5, -1)) return;
+  for (let r = 16; r > 4; r -= 2)
+    for (let q = 0; q < 6.3; q += 0.35) {
+      const x = u.pos.x + Math.sin(q) * r,
+        z = u.pos.z + Math.cos(q) * r;
+      if (TR.height(x, z) > -0.6 && U.clearWay(x, z, u.pos.x, u.pos.z, 0.5, -1)) {
+        tele(x, z);
+        tick(3);
+        return;
+      }
+    }
+}
 export function hunt(k) {
   // find, reach and kill one of a kind
   const m = G.me;
+  rest();
   let l = G.units.filter(u => u.mob === k && !u.dead && !u.gone && !u.evade);
   if (!l.length) {
     tick(100);
@@ -201,27 +242,27 @@ export function hunt(k) {
   l.sort((a, b) => D(a) - D(b));
   const u = l[0];
   if (D(u) > 45) {
-    const a = Math.random() * 6.28;
-    for (let r = 22; r > 6; r -= 4) {
-      const x = u.pos.x + Math.cos(a) * r,
+    // Come in from the side with the fewest other enemies, as somebody who can see them would
+    let best = null,
+      least = 1e9;
+    for (let i = 0; i < 24; i++) {
+      const a = i * 2.4,
+        r = 23 - (i % 4) * 3,
+        x = u.pos.x + Math.cos(a) * r,
         z = u.pos.z + Math.sin(a) * r;
-      if (TR.height(x, z) > -0.6) {
-        tele(x, z);
-        break;
+      if (TR.height(x, z) < -0.6) continue;
+      const near = G.units.filter(
+        o => o !== u && o.kind === 'mob' && !o.dead && !o.passive && Math.hypot(o.pos.x - x, o.pos.z - z) < 15,
+      ).length;
+      if (near < least) {
+        least = near;
+        best = [x, z];
       }
     }
+    if (best) tele(...best);
     tick(8);
   }
-  if (
-    !m.dead &&
-    (m.hp < m.maxHp * 0.85 ||
-      (m.res < 45 && !/Fury/.test(G.mods.D?.CLASSES?.[G.P.cls]?.res || '') && G.P.cls !== 'warbrand')) &&
-    !m.combat
-  ) {
-    m.model;
-    for (let i = 0; i < 14 && (m.hp < m.maxHp * 0.95 || (m.res < 85 && G.P.cls !== 'warbrand')) && !m.combat; i++)
-      tick(20);
-  }
+  if (!m.combat) lineUp(u);
   if (u.missed && !u.hate.size) {
     tele(u.pos.x + 3, u.pos.z);
     tick(2);
@@ -268,6 +309,7 @@ export async function quest(id) {
     await growth();
     if (g.kill || g.drop) hunt((g.kill || g.drop)[0]);
     else if (g.use) {
+      rest();
       const o = G.objs
         .filter(o => o.kind === 'obj' && o.id === g.use[0] && !o.off)
         .sort((a, b) => Math.hypot(a.x - m.pos.x, a.z - m.pos.z) - Math.hypot(b.x - m.pos.x, b.z - m.pos.z))[0];
@@ -288,6 +330,7 @@ export async function quest(id) {
       tick(55);
       calm();
     } else if (g.go) {
+      rest();
       const p = TR.toWorld(q.z, g.go.slice(1));
       tele(p[0], p[1]);
       tick(12);
@@ -506,7 +549,7 @@ export const brief = () =>
       ]),
   );
 
-export async function lab(cls, L, specI = 0, n = 8, count = 1, q = 2) {
+export async function lab(cls, L, specI = 0, n = 8, count = 1, q = 2, above = 0) {
   // average cost of a fair fight at one level
   const D0 = await import('/js/data.js'),
     I = await import('/js/items.js'),
@@ -550,9 +593,9 @@ export async function lab(cls, L, specI = 0, n = 8, count = 1, q = 2) {
     const us = [];
     for (let j = 0; j < count; j++) {
       const u = U.spawnMob(k, A0[0] + 9 + j * 2, A0[1] + j * 3);
-      u.lv = L;
-      u.maxHp = u.hp = X.mobHp(L);
-      u.hit = X.mobHit(L);
+      u.lv = L + above;
+      u.maxHp = u.hp = X.mobHp(u.lv);
+      u.hit = X.mobHit(u.lv);
       u.lab = 1;
       us.push(u);
     }
@@ -577,7 +620,7 @@ export async function lab(cls, L, specI = 0, n = 8, count = 1, q = 2) {
     tick(10);
   }
   for (const u of [...G.units]) if (u.lab) U.removeUnit(u);
-  return `${cls} s${specI} L${L} x${count}: ${(t / n).toFixed(1)}s lost ${((lost / n) * 100).toFixed(0)}% dead ${dead}/${n} res ${(low / n).toFixed(0)}`;
+  return `${cls} s${specI} L${L} x${count} +${above}: ${(t / n).toFixed(1)}s lost ${((lost / n) * 100).toFixed(0)}% dead ${dead}/${n} res ${(low / n).toFixed(0)}`;
 }
 
 {

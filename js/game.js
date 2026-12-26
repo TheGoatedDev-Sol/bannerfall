@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { G, loadAll, storeSet, lookOf, wepOf, fix } from './core.js';
 import { HOLD_AT } from './holds.js';
 import { buildHolds } from './forts.js';
-import { ZONES, ZI, PLACES, HOLDS, OBJ, CLASSES, MOBS, questXp } from './data.js';
+import { ZONES, ZI, PLACES, HOLDS, OBJ, CLASSES, MOBS, QUESTS, questXp } from './data.js';
 import * as TR from './terrain.js';
 import * as PR from './props.js';
 import { shared } from './paint.js';
@@ -269,6 +269,7 @@ function things() {
       used = [];
     for (const k of ['herb', 'banner', 'crate']) {
       const oid = k + '_' + id,
+        lv = Math.min(...QUESTS.filter(q => q.goal.use?.[0] === oid).map(q => q.lv)),
         g = PR.questObject(oid);
       for (let n = 0, t = 0; n < 9 && t < 900; t++) {
         const [x, z] = TR.toWorld(id, [r.range(-120, 150), r.range(-150, 150)]),
@@ -285,7 +286,8 @@ function things() {
           TR.collide(q, 1.6) ||
           dist2(x, z, ...TR.toWorld(id, PLACES[id].lair)) < 34 ||
           (TR.HOLD[id] && dist2(x, z, TR.HOLD[id].x, TR.HOLD[id].z) < TR.HOLD[id].R + 12) ||
-          used.some(u => dist2(u[0], u[1], x, z) < (u[2] === k ? gap : 9))
+          used.some(u => dist2(u[0], u[1], x, z) < (u[2] === k ? gap : 9)) ||
+          (t < 700 && U.dangerAt(x, z, lv))
         )
           continue;
         n++;

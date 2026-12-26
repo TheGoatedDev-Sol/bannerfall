@@ -28,6 +28,7 @@ They create characters in that browser's storage. Use a separate browser profile
 | `combat-sweep.js`  | Every creature can be fought and defeated                                     | `await (await import('/tests/browser/combat-sweep.js')).hunt('spiritcaller')`                          |
 | `raids.js`         | Solo hold raids by class. Results collect in `window.RR`, ending with `END`   | `await (await import('/tests/browser/raids.js')).go([['vale', 5]], ['warbrand'])`                      |
 | `multiplayer.js`   | Presence and combat between two tabs. Call `join` in each, then `duel` in one | `await (await import('/tests/browser/multiplayer.js')).join('Ada', 'hearthborn', 'warbrand', 0, true)` |
+| `levelling.js`     | Levels one or more characters from 1 to 20. Progress is in `window.LEVELLING` | `await (await import('/tests/browser/levelling.js')).level([['brannoc', 'warbrand', 0]])`              |
 | `driver.js`        | The player robot behind the other tests. `run` levels a character by questing | `await (await import('/tests/browser/driver.js')).run()`                                               |
 
 `fast-timers.js` keeps the tests quick in a background tab, where browsers slow timers down. Import it before the test.
